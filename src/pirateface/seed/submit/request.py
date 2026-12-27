@@ -5,7 +5,7 @@ from pirateface.seed import user
 from pirateface.seed.user import SeedError
 
 
-def confirm_terms(repo, lic, paths, out):
+def confirm_terms(repo, lic, paths, out=None):
     """Ask for the submission terms and say what accepting them means. Must run before seeding starts:
     a torrent shared to the swarm that is never submitted is pointless noise for the peers."""
     print(f"""
@@ -17,7 +17,8 @@ def confirm_terms(repo, lic, paths, out):
     4. BitTorrent shows your IP to peers, and the torrent has no secrets or personal info.
     5. You agree to the Terms ({API}/terms#model-torrent-submissions) and Listing policy ({API}/policy).""")
     if not user.YES and user.ask("    Type yes: ") != "yes":
-        raise SeedError(f"not submitted. Your torrent is in {out}; rerun any time")
+        location = f". Your torrent is in {out}; rerun any time" if out is not None else ""
+        raise SeedError(f"not submitted{location}")
 
 
 def confirm_and_post(repo, src, key, body, lic, paths, out, torrent_path, proof=None):

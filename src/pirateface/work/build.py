@@ -139,9 +139,10 @@ def build(
     threads=1,
     keep=None,
 ):
-    """Stream a job with piece checkpoints or file-boundary checkpoints. keep: a keep.Keeper that also writes the
-    files to disk (pf work --seed)."""
+    """Stream a job with piece or file-boundary checkpoints. Jobs with a lease ID renew it while building.
+    keep: a keep.Keeper that also writes files to disk (pf work --seed)."""
     repo, revision = job["repoId"], job["revision"]
+    leased = "leaseId" in job
     torrent_name, files = plan(repo, revision, job["files"])
     job = {**job, "files": files}
     total = sum(f["size"] for f in files)
@@ -152,10 +153,11 @@ def build(
     if torrent_size is not None and user.torrent_oversize(torrent_size):
         raise WorkError(f"{repo}: {TORRENT_OVERSIZE_MESSAGE}")
     if len(files) > MAX_SUBMIT_FILES:
+        listing = "lease" if leased else "job"
         raise WorkError(
-            f"{repo}: the lease lists {len(files)} files, over the site's {MAX_SUBMIT_FILES}-file submission limit"
+            f"{repo}: the {listing} lists {len(files)} files, over the site's {MAX_SUBMIT_FILES}-file submission limit"
         )
-    if torrent_size is not None and _submission_size(job, files, torrent_size) > MAX_SUBMIT_BYTES:
+    if leased and torrent_size is not None and _submission_size(job, files, torrent_size) > MAX_SUBMIT_BYTES:
         raise WorkError(f"{repo}: {SUBMIT_OVERSIZE_MESSAGE}")
     plen, have_proofs = hybrid.piece_length(total), blocks is not None
     done, partial = _saved_progress(saved, job, name, plen, have_proofs)
@@ -170,7 +172,8 @@ def build(
         partial = None
         checkpoint.save_files(job, plen, have_proofs, done, name)
     _keep_blocks(blocks, done, partial, name, plen)
-    lease = _lease(key, job, total, name, lease)
+    if leased:
+        lease = _lease(key, job, total, name, lease)
     if keep is not None:
         keep.prepare(torrent_name, files, done, partial)
     progress = ui.work_progress(total)
@@ -178,11 +181,17 @@ def build(
     sums = {f["path"]: (f["sha256"], f["size"]) for f in done}
     # All streams contribute to the same lease heartbeat and progress bar.
     progress_lock = threading.Lock()
+    bytes_done = 0
 
     def note(n):
-        lease.note(n)
+        nonlocal bytes_done
+        if lease is not None:
+            lease.note(n)
+            bytes_done = lease.done
+        else:
+            bytes_done += n
         if report is not None:
-            report(lease.done, total)
+            report(bytes_done, total)
 
     def on_read(n):
         with progress_lock:
@@ -268,6 +277,7 @@ def build(
     finally:
         # The caller keeps the heartbeat alive through proof upload and submission.
         progress.close()
-    lease.renew()  # the last renewal before the result is submitted
+    if lease is not None:
+        lease.renew()  # the last renewal before the result is submitted
     manifest = _verify(files, sums, revision)
     return data, manifest, v1
