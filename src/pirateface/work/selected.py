@@ -12,26 +12,38 @@ from pirateface.seed.submit.helpers import Answers
 from pirateface.seed.submit.payload import request_body
 from pirateface.seed.submit.request import confirm_terms
 from pirateface.seed.submit.validate import check_client_version, check_repo, check_revision, choose_license
-from pirateface.work import build, checkpoint, control, state
+from pirateface.work import build, checkpoint, control, quantization, state
 from pirateface.work.errors import WorkError
 from pirateface.work.runner.helpers import _job_size, _said
 
 
 def _model(args):
     repo = args.repo
-    metadata, listed = next(hub.revisions(repo, args.revision))
+    metadata, listed = next(hub.revisions(repo, "main" if args.quant else args.revision))
     if reason := hub.gate_problem_in_answer(repo, metadata):
         raise user.SeedError(f"{reason}; refusing to package or submit it")
     revision = metadata.get("sha")
     if not isinstance(revision, str) or not revision:
         raise user.SeedError(f"Hugging Face did not return a commit ID for {repo}")
     check_revision(revision)
+    if args.quant:
+        if args.revision and args.revision.lower() != revision.lower():
+            raise user.SeedError(f"{repo}: --quant only supports the current main commit ({revision})")
+        listed = quantization.select(repo, metadata, listed, args.quant, args.include_file)
     _, files = plan(repo, revision, listed)
+    if args.quant and len(files) != len(listed):
+        dropped = {file["path"] for file in listed} - {file["path"] for file in files}
+        raise user.SeedError(f"{repo}: selected paths are excluded by the packing rules: {', '.join(sorted(dropped))}")
     _require_lfs(repo, revision, files)
     job = {"repoId": repo, "revision": revision, "files": files}
     max_bytes = args.max_size * 1024**3 if args.max_size is not None else None
     total = _job_size(job, max_bytes)
     ui.aligned([("repo", repo), ("revision", revision), ("files", str(len(files))), ("size", ui.gb(total))])
+    if args.quant or args.list_files:
+        if args.quant:
+            print(f"    Quantization: {args.quant}")
+        for file in files:
+            print(f"    {file['path']} ({file['size']:,} bytes)")
     return job, metadata.get("cardData") or {}
 
 
@@ -97,6 +109,9 @@ def run(args, *, events=None):
     try:
         check_repo(args.repo, "--repo")
         check_revision(args.revision)
+        if args.list_files:
+            _model(args)
+            return
         key = None if args.dry_run else user.load_key()
         with state.lock(args.name), control.running(args.name, events) as lane:
             try:

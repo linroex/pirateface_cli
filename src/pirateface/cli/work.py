@@ -20,7 +20,24 @@ def register(sub):
         "--repo", type=arguments._nonempty, metavar="ORG/MODEL", help="build this model from Hugging Face"
     )
     w.add_argument("--revision", type=arguments._nonempty, help="with --repo: full commit ID (default: main)")
-    w.add_argument("--dry-run", action="store_true", help="with --repo: build and print the infohash without uploading")
+    w.add_argument(
+        "--quant", type=arguments._nonempty, metavar="LABEL", help="with --repo: exact Hugging Face GGUF label"
+    )
+    w.add_argument(
+        "--include-file",
+        action="append",
+        type=arguments._nonempty,
+        default=[],
+        metavar="PATH",
+        help="with --quant: include a shared file by its repo-relative path (repeatable)",
+    )
+    preview = w.add_mutually_exclusive_group()
+    preview.add_argument(
+        "--list-files", action="store_true", help="with --repo: preview the file list without streaming"
+    )
+    preview.add_argument(
+        "--dry-run", action="store_true", help="with --repo: build and print the infohash without uploading"
+    )
     mode.add_argument("--status", action="store_true", help="list local workers and their last activity")
     mode.add_argument(
         "--allowance",
@@ -151,7 +168,11 @@ def run(args):
     if args.repo:
         if args.seed or args.budget is not None or args.dir or args.json:
             sys.exit("error: --repo cannot be used with --seed, --budget, --dir or --json")
+        if args.include_file and not args.quant:
+            sys.exit("error: --include-file requires --quant")
         return _run_selected(args)
+    if args.quant or args.include_file or args.list_files:
+        sys.exit("error: --quant, --include-file and --list-files require --repo")
     if args.revision or args.dry_run:
         sys.exit("error: --revision and --dry-run require --repo")
     _deprecation_notice(args)

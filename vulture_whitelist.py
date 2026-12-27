@@ -19,6 +19,7 @@ _.renamed_files  # libtorrent add_torrent_params.renamed_files, read by libtorre
 _.total_uploaded  # libtorrent add_torrent_params.total_uploaded, read by libtorrent (fleet/resume.py)
 _.total_downloaded  # libtorrent add_torrent_params.total_downloaded, read by libtorrent (fleet/resume.py)
 _.addheaders  # urllib OpenerDirector.addheaders, read by urllib (seed/clients.py)
+_.handle_starttag  # HTMLParser callback (work/quantization.py)
 _.bar_format  # tqdm bar_format, read by tqdm on each redraw (ui.py)
 _.initial  # tqdm's initial count, read when formatting the average rate (ui.py)
 _.last_print_n  # tqdm's previous count, read when updating its rate (ui.py)
