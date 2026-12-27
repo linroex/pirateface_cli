@@ -84,6 +84,16 @@ Queued `pf work` is deprecated in favor of `pf seed --build` (or `pf seed --budg
 
 `pf work --repo org/model` resolves the model's current commit on Hugging Face. Pass `--revision COMMIT` to select a full commit ID. It streams that commit through the same hybrid torrent builder, then submits the torrent to Pirate Face as a community listing with your account key and acceptance of the submission terms. Model bytes and the `.torrent` stay off disk. The local checkpoint holds hashes and progress for a retry. Use `--dry-run` to build and print the infohash without an account key or upload.
 
+Before streaming for submission and again before posting, `pf work --repo` checks the repo's public rescue status. An active rescue anywhere in the repo, or an unavailable status, stops the run. The checks do not reserve the repo. Dry runs and file previews do not submit and can run while a rescue is active.
+
+Use `--quant LABEL` to build one GGUF entry from the model page's quantization list. Specify the exact label shown on Hugging Face. The command stops if more than one entry has that label or the list cannot be verified against the current `main` commit. An explicit `--revision` must match that commit when using `--quant`.
+
+```sh
+pf work --repo unsloth/gemma-3-270m-it-GGUF --quant Q2_K --list-files
+```
+
+The file list includes `LICENSE` and `README.md` when present. Use `--include-file PATH` once per additional shared file, with its exact repo-relative path. `--list-files` previews the selection and size without downloading model data. Use `--dry-run` to stream the selection and build the torrent without uploading it.
+
 `pf work` streams queued models from Hugging Face into memory and builds their torrents without saving model bytes to disk. By default it processes one file at a time, saving completed pieces and the unfinished file's SHA-256 state every few seconds. Without the native hasher it saves progress at file boundaries. A job whose file list would make a `.torrent` over the 3 MB upload limit is given back before any file is hashed.
 
 Files are read from Xet, Hugging Face's storage, with its own client `hf_xet`. The plain download link is used when a file is not in Xet, when `hf_xet` is missing or older than 1.7, when `HF_HUB_DISABLE_XET=1` is set, and when Xet sends nothing for a minute, which also happens on connections below about 1 MB/s. A file that makes no progress for three minutes on either route is tried again later. `--max-download-rate` holds on average: `hf_xet` can fetch up to about 64 MB ahead of it.
