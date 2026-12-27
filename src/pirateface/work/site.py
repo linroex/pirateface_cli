@@ -4,10 +4,12 @@ import base64
 import http.client
 import json
 import re
+from urllib.parse import quote
 
 from pirateface._internal.http import retryable_status
 from pirateface.client import api
 from pirateface.config import API
+from pirateface.work.errors import WorkError, WorkUnreachable
 
 LEASE_ID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", re.IGNORECASE)
 
@@ -27,6 +29,24 @@ def transient(status):
     """A status worth asking again after a pause: no answer, a timeout, rate limiting, a 3xx this client
     cannot turn into an answer, or a server error."""
     return status == 0 or retryable_status(status)
+
+
+def ensure_rescue_unassigned(repo):
+    """Check the public model rescue status without claiming a job or changing the queue."""
+    url = f"{API}/api/models/{quote(repo, safe='/')}/rescue-request"
+    try:
+        with api.request(url, 15, headers={"Cache-Control": "no-cache"}) as response:
+            answer = json.load(response)
+        rescue = answer["request"]
+        statuses = list(answer["variantRequests"].values())
+        if rescue is not None:
+            statuses.append(rescue["status"])
+        if any(status not in ("queued", "rescuing", "rescued", "failed") for status in statuses):
+            raise ValueError("unrecognized rescue status")
+    except (OSError, http.client.HTTPException, TypeError, KeyError, AttributeError, ValueError) as error:
+        raise WorkUnreachable(f"{repo}: could not verify Pirate Face rescue status ({error})") from error
+    if "rescuing" in statuses:
+        raise WorkError(f"{repo}: Pirate Face reports an active rescue for this repo; wait for the worker to finish")
 
 
 def held_lease_id(answer):

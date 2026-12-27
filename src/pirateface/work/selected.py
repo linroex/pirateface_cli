@@ -12,7 +12,7 @@ from pirateface.seed.submit.helpers import Answers
 from pirateface.seed.submit.payload import request_body
 from pirateface.seed.submit.request import confirm_terms
 from pirateface.seed.submit.validate import check_client_version, check_repo, check_revision, choose_license
-from pirateface.work import build, checkpoint, control, quantization, state
+from pirateface.work import build, checkpoint, control, quantization, site, state
 from pirateface.work.errors import WorkError
 from pirateface.work.runner.helpers import _job_size, _said
 
@@ -60,6 +60,7 @@ def _submit(key, job, card, data, sums, v1, v2, blocks, lane):
     body = request_body(repo, revision, lic, evidence, sums, data, v1, v2, None, None)
     lane.publish("submitting", repo)
     body |= proofs.answer(key, data, blocks)
+    site.ensure_rescue_unassigned(repo)
     code, answer = api.submit(key, body)
     status = answer.get("status") if isinstance(answer, dict) else None
     if code == 200 and status in {"approved", "pending"}:
@@ -82,6 +83,8 @@ def _build(args, key, lane, name):
     job, card = _model(args)
     trackers = api.trackers(key) if key else api.TRACKERS
     rate = args.max_download_rate * 1_000_000 if args.max_download_rate is not None else None
+    if key:
+        site.ensure_rescue_unassigned(job["repoId"])
     lane.publish("hashing", args.repo)
     with proofs.sidecar(checkpoint.blocks_path(name)) as blocks:
         data, manifest, v1 = build.build(
