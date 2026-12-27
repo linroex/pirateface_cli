@@ -66,6 +66,7 @@ pf seed --budget 200G --build  # also build queued models, submit them under you
 pf submit --repo org/model FOLDER  # package and submit a folder (--dry-run to preview; still writes the output folder)
                                    # stops if a file may hold a private key (--include-key-files packs it)
 pf work                    # deprecated: use pf seed --build; still works for --once, --drain, --status, --allowance, --log-json
+pf work --repo org/model   # stream one specified model and submit it; optional --revision COMMIT or --dry-run
 pf work --seed --budget 500G  # deprecated: use pf seed --budget 500G --build; also keep what it builds and seed it
 pf work --hashing-threads 3  # deprecated: use pf seed --build --hashing-threads 3; stream and hash up to three files at once
 pf restore PATH            # upload .torrent files to fix a listing whose magnet stalls (prompts first; -y skips the prompt)
@@ -79,7 +80,9 @@ pf status                  # local hook settings, site reachability, cache usage
 
 After the first successful `pf download` or magnet seed on a machine, one line asks for a star. Set `PF_NO_STAR_HINT=1` or `PF_QUIET=1` to suppress it.
 
-`pf work` is deprecated in favor of `pf seed --build` (or `pf seed --budget SIZE --build` to also keep and seed what it builds). It still works for now, including `--once`, `--drain`, `--status`, `--allowance` and `--log-json`.
+Queued `pf work` is deprecated in favor of `pf seed --build` (or `pf seed --budget SIZE --build` to also keep and seed what it builds). It still works for now, including `--once`, `--drain`, `--status`, `--allowance` and `--log-json`.
+
+`pf work --repo org/model` resolves the model's current commit on Hugging Face. Pass `--revision COMMIT` to select a full commit ID. It streams that commit through the same hybrid torrent builder, then submits the torrent to Pirate Face as a community listing with your account key and acceptance of the submission terms. Model bytes and the `.torrent` stay off disk. The local checkpoint holds hashes and progress for a retry. Use `--dry-run` to build and print the infohash without an account key or upload.
 
 `pf work` streams queued models from Hugging Face into memory and builds their torrents without saving model bytes to disk. By default it processes one file at a time, saving completed pieces and the unfinished file's SHA-256 state every few seconds. Without the native hasher it saves progress at file boundaries. A job whose file list would make a `.torrent` over the 3 MB upload limit is given back before any file is hashed.
 
