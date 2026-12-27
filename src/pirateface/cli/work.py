@@ -7,15 +7,20 @@ from pirateface.cli import arguments
 def register(sub):
     w = sub.add_parser(
         "work",
-        help="[deprecated: use pf seed --build] build the next queued model, streamed from Hugging Face",
-        description="Deprecated in favor of pf seed --build (or pf seed --budget SIZE --build with --seed). "
-        "Leases one queued model from Pirate Face, streams its files from Hugging Face through memory, "
-        "builds the hybrid torrent and submits it. No model bytes are written to disk; a private checkpoint "
-        "stores hashes and progress so an interrupted run can resume. Loops until stopped (Ctrl-C). "
-        "With --seed --budget SIZE the files are also kept in the Smart Seeding directory and seeded.",
+        help="stream and submit a Hugging Face model; use pf seed --build for queued work",
+        description="Stream a Hugging Face model through memory, build a hybrid torrent and submit it. "
+        "Use --repo to build one specified model and submit it through the community endpoint. "
+        "A private checkpoint stores hashes and progress so an interrupted run can resume. "
+        "Without --repo, lease queued models until stopped (Ctrl-C). This queued mode is deprecated "
+        "in favor of pf seed --build. In queued mode, --seed --budget SIZE also keeps and seeds model files.",
     )
     w.add_argument("--once", action="store_true", help="take one job and exit")
     mode = w.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--repo", type=arguments._nonempty, metavar="ORG/MODEL", help="build this model from Hugging Face"
+    )
+    w.add_argument("--revision", type=arguments._nonempty, help="with --repo: full commit ID (default: main)")
+    w.add_argument("--dry-run", action="store_true", help="with --repo: build and print the infohash without uploading")
     mode.add_argument("--status", action="store_true", help="list local workers and their last activity")
     mode.add_argument(
         "--allowance",
@@ -48,7 +53,7 @@ def register(sub):
         type=arguments._hashing_threads,
         default=1,
         metavar="N",
-        help="stream and hash up to N files concurrently within one lease (1 to 256, default 1). "
+        help="stream and hash up to N files concurrently (1 to 256, default 1). "
         "Parallel jobs checkpoint at file boundaries and share --max-download-rate.",
     )
     w.add_argument(
@@ -125,6 +130,16 @@ def _run_worker(args):
     return work.run(args)
 
 
+def _run_selected(args):
+    from pirateface.work import selected
+
+    if args.log_json:
+        events = sys.stdout
+        with redirect_stdout(sys.stderr):
+            return selected.run(args, events=events)
+    return selected.run(args)
+
+
 def _deprecation_notice(args):
     from pirateface import ui
 
@@ -133,6 +148,12 @@ def _deprecation_notice(args):
 
 
 def run(args):
+    if args.repo:
+        if args.seed or args.budget is not None or args.dir or args.json:
+            sys.exit("error: --repo cannot be used with --seed, --budget, --dir or --json")
+        return _run_selected(args)
+    if args.revision or args.dry_run:
+        sys.exit("error: --revision and --dry-run require --repo")
     _deprecation_notice(args)
     if args.drain:
         return _run_drain(args)

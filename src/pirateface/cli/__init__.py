@@ -44,6 +44,7 @@ def _main():
             "  pf seed --upgrade org/model  v1 only becomes hybrid v1+v2\n"
             "  pf seed --dual-seed          1.1 twin alongside 1.0, same bytes (qBittorrent/spill)\n"
             "  pf work --once               one queued model, from Hugging Face\n"
+            "  pf work --repo org/model     stream and submit a specified model\n"
             "  pf seed --budget SIZE          pledge disk space; auto-rotate the most-needed model files (pf smart-seed)\n"
             "  pf seed --build                only build queued models and submit them; keeps nothing on disk\n"
             "  pf restore PATH              put a .torrent back on a listing\n"
