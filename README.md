@@ -84,6 +84,8 @@ Queued `pf work` is deprecated in favor of `pf seed --build` (or `pf seed --budg
 
 `pf work --repo org/model` resolves the model's current commit on Hugging Face. Pass `--revision COMMIT` to select a full commit ID. It streams that commit through the same hybrid torrent builder, then submits the torrent to Pirate Face as a community listing with your account key and acceptance of the submission terms. Model bytes and the `.torrent` stay off disk. The local checkpoint holds hashes and progress for a retry. Use `--dry-run` to build and print the infohash without an account key or upload.
 
+Before streaming for submission and again before posting, `pf work --repo` checks the repo's public rescue status. An active rescue anywhere in the repo, or an unavailable status, stops the run. The checks do not reserve the repo. Dry runs and file previews do not submit and can run while a rescue is active.
+
 Use `--quant LABEL` to build one GGUF entry from the model page's quantization list. Specify the exact label shown on Hugging Face. The command stops if more than one entry has that label or the list cannot be verified against the current `main` commit. An explicit `--revision` must match that commit when using `--quant`.
 
 ```sh
